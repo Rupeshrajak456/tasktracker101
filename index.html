@@ -1,0 +1,1452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FlowTrack — Task & Project Tracker</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+<!-- ============================================================
+     FLOWTRACK — DEPLOYABLE EDITION
+     ============================================================
+     HOW TO DEPLOY:
+     1. Drag this file into https://netlify.com/drop  → live in 60s
+     2. For Firebase (multi-user, real DB): fill FIREBASE_CONFIG below
+     3. For Razorpay payments: fill RAZORPAY_KEY below
+     4. For Gmail OAuth (real inbox): see gmail-setup.md (coming soon)
+     ============================================================ -->
+
+<script>
+  /* ── STEP 1: Replace with your Firebase project config ──────────
+     Get this from: Firebase Console → Project Settings → Your apps
+     Leave as-is for single-user localStorage-only mode.            */
+  const FIREBASE_CONFIG = null;
+  /* Example:
+  const FIREBASE_CONFIG = {
+    apiKey: "AIza...",
+    authDomain: "yourapp.firebaseapp.com",
+    projectId: "yourapp",
+    storageBucket: "yourapp.appspot.com",
+    messagingSenderId: "123456",
+    appId: "1:123:web:abc"
+  };
+  */
+
+  /* ── STEP 2: Your Razorpay key (for payments) ───────────────────
+     Get from: https://dashboard.razorpay.com → API Keys           */
+  const RAZORPAY_KEY = "rzp_test_REPLACE_WITH_YOUR_KEY";
+
+  /* ── STEP 3: Your app branding defaults ────────────────────────  */
+  const APP_NAME    = "FlowTrack";
+  const APP_TAGLINE = "Task & Project Tracker";
+  const PRO_PRICE   = "₹1,999";
+  const TEAM_PRICE  = "₹4,999";
+  const SUPPORT_EMAIL = "support@yourapp.com";
+</script>
+
+<style>
+/* ── Reset & Base ─────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --acc: #2563EB;
+  --acc-l: #EFF6FF;
+  --acc-t: #1D4ED8;
+  --acc-d: #1E40AF;
+  --r: 8px;
+  --rl: 12px;
+  --rxl: 16px;
+  --font: 'DM Sans', system-ui, sans-serif;
+  --mono: 'DM Mono', monospace;
+  --bg: #F8FAFC;
+  --surface: #FFFFFF;
+  --border: rgba(15,23,42,0.1);
+  --border-med: rgba(15,23,42,0.18);
+  --text: #0F172A;
+  --text-2: #475569;
+  --text-3: #94A3B8;
+  --status-0: #6B7280;
+  --status-1: #2563EB;
+  --status-2: #DC2626;
+  --status-3: #16A34A;
+  --status-4: #D97706;
+  --shadow-sm: 0 1px 3px rgba(15,23,42,0.08);
+  --shadow: 0 4px 12px rgba(15,23,42,0.1);
+}
+html { font-family: var(--font); font-size: 14px; color: var(--text); background: var(--bg); }
+body { min-height: 100vh; }
+input, select, textarea, button { font-family: var(--font); font-size: 13px; }
+input, select, textarea {
+  background: var(--surface);
+  border: 1px solid var(--border-med);
+  border-radius: var(--r);
+  color: var(--text);
+  padding: 7px 10px;
+  outline: none;
+  transition: border-color .15s;
+}
+input:focus, select:focus, textarea:focus { border-color: var(--acc); }
+button { cursor: pointer; }
+a { color: var(--acc); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+/* ── Layout ──────────────────────────────────────────────── */
+.app { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+.topbar {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 0 16px;
+  display: flex; align-items: center; gap: 10px;
+  height: 52px; flex-shrink: 0;
+  box-shadow: var(--shadow-sm);
+}
+.brand { font-size: 16px; font-weight: 600; color: var(--acc); letter-spacing: -0.4px; flex: 1; }
+.tabs {
+  display: flex;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto; flex-shrink: 0;
+}
+.tabs::-webkit-scrollbar { display: none; }
+.tab {
+  padding: 11px 14px; font-size: 13px; cursor: pointer;
+  border-bottom: 2px solid transparent;
+  color: var(--text-2); white-space: nowrap;
+  transition: color .15s;
+}
+.tab.on { border-bottom-color: var(--acc); color: var(--text); font-weight: 500; }
+.tab:hover:not(.on) { color: var(--text); }
+.toolbar {
+  display: flex; gap: 8px; padding: 10px 16px;
+  background: var(--surface); border-bottom: 1px solid var(--border);
+  flex-wrap: wrap; align-items: center; flex-shrink: 0;
+}
+.toolbar input, .toolbar select { height: 34px; }
+.toolbar input { flex: 1; min-width: 140px; }
+.toolbar select { min-width: 120px; }
+.content { flex: 1; padding: 16px; overflow-y: auto; }
+.content::-webkit-scrollbar { width: 4px; }
+.content::-webkit-scrollbar-thumb { background: var(--border-med); border-radius: 2px; }
+
+/* ── Buttons ─────────────────────────────────────────────── */
+.btn {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 34px; padding: 0 14px; font-size: 13px; font-weight: 500;
+  border-radius: var(--r); border: 1px solid var(--border-med);
+  background: var(--surface); color: var(--text);
+  transition: all .15s; white-space: nowrap;
+}
+.btn:hover { background: var(--bg); border-color: var(--border-med); }
+.btn-sm { height: 28px; padding: 0 10px; font-size: 12px; }
+.btn-xs { height: 24px; padding: 0 8px; font-size: 11px; }
+.btn-primary { background: var(--acc); color: #fff; border-color: var(--acc-t); }
+.btn-primary:hover { background: var(--acc-t); }
+.btn-danger { color: #B91C1C; border-color: rgba(185,28,28,0.3); background: transparent; }
+.btn-danger:hover { background: #FEF2F2; }
+.btn-gmail { color: #B91C1C; border-color: rgba(185,28,28,0.3); background: #FEF2F2; }
+.btn-gmail:hover { background: #FEE2E2; }
+.btn-link-add { color: #1D4ED8; border-color: rgba(29,78,216,0.3); background: #EFF6FF; }
+.btn-link-add:hover { background: #DBEAFE; }
+.btn-file { color: #166534; border-color: rgba(22,101,52,0.3); background: #F0FDF4; }
+.btn-file:hover { background: #DCFCE7; }
+
+/* ── Cards (Board) ───────────────────────────────────────── */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+.card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-left: 3px solid var(--acc); border-radius: 0 var(--rl) var(--rl) 0;
+  padding: 13px; cursor: pointer;
+  transition: box-shadow .15s, border-color .15s;
+}
+.card:hover { box-shadow: var(--shadow); border-color: var(--border-med); }
+.card.overdue { border-left-color: #DC2626; }
+.card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; margin-bottom: 8px; }
+.task-name { font-size: 14px; font-weight: 500; color: var(--text); line-height: 1.4; }
+.badge {
+  font-size: 11px; font-weight: 600; padding: 2px 8px;
+  border-radius: 20px; white-space: nowrap; flex-shrink: 0;
+  font-family: var(--mono);
+}
+.status-row { display: flex; align-items: center; gap: 6px; margin-bottom: 7px; flex-wrap: wrap; }
+.dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.meta { font-size: 12px; color: var(--text-2); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.tag {
+  font-size: 11px; padding: 2px 8px; border-radius: 20px;
+  background: var(--bg); color: var(--text-2); border: 1px solid var(--border);
+  font-weight: 500;
+}
+.tag-blue { background: #EFF6FF; color: #1D4ED8; border-color: rgba(29,78,216,0.2); }
+.att-pill {
+  font-size: 11px; padding: 2px 8px; border-radius: 20px;
+  display: inline-flex; align-items: center; gap: 4px; font-weight: 500;
+}
+.att-gmail-pill { background: #FEF2F2; color: #B91C1C; }
+.att-link-pill  { background: #EFF6FF; color: #1D4ED8; }
+.att-file-pill  { background: #F0FDF4; color: #166534; }
+.ava {
+  width: 24px; height: 24px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 10px; font-weight: 600;
+  background: var(--acc-l); color: var(--acc-t); flex-shrink: 0;
+  border: 1px solid rgba(29,78,216,0.2);
+}
+.ava-stack { display: flex; align-items: center; }
+.ava-stack .ava { margin-left: -7px; }
+.ava-stack .ava:first-child { margin-left: 0; }
+
+/* ── Kanban ──────────────────────────────────────────────── */
+.kanban { display: flex; gap: 12px; align-items: flex-start; overflow-x: auto; padding-bottom: 8px; }
+.kanban::-webkit-scrollbar { height: 4px; }
+.kanban::-webkit-scrollbar-thumb { background: var(--border-med); border-radius: 2px; }
+.kcol { min-width: 200px; flex-shrink: 0; }
+.kcol-h {
+  font-size: 12px; font-weight: 600; margin-bottom: 9px;
+  display: flex; justify-content: space-between; align-items: center;
+  padding-bottom: 7px; border-bottom: 2px solid;
+  text-transform: uppercase; letter-spacing: 0.04em;
+}
+.kcard {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--r); padding: 10px; margin-bottom: 8px; cursor: pointer;
+  transition: box-shadow .15s;
+}
+.kcard:hover { box-shadow: var(--shadow-sm); }
+.kcard-name { font-size: 13px; font-weight: 500; color: var(--text); margin-bottom: 6px; line-height: 1.3; }
+
+/* ── Calendar ────────────────────────────────────────────── */
+.cal-wrapper { max-width: 700px; }
+.cal-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.cal-month { font-size: 15px; font-weight: 600; color: var(--text); }
+.cal-day-names {
+  display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; margin-bottom: 4px;
+}
+.cal-day-name { font-size: 11px; color: var(--text-3); text-align: center; padding: 4px 0; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+.cal-cell {
+  min-height: 58px; background: var(--surface); border: 1px solid var(--border);
+  border-radius: 6px; padding: 4px 5px;
+}
+.cal-cell.today { border-color: var(--acc); border-width: 2px; }
+.cal-num { font-size: 11px; color: var(--text-3); margin-bottom: 2px; font-family: var(--mono); }
+.cal-num.is-today { color: var(--acc); font-weight: 600; }
+.cal-task-dot {
+  font-size: 10px; line-height: 1.5; overflow: hidden; white-space: nowrap;
+  text-overflow: ellipsis; cursor: pointer; border-radius: 3px; padding: 0 3px;
+}
+.cal-task-dot:hover { background: var(--bg); }
+
+/* ── Stats ───────────────────────────────────────────────── */
+.stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 16px; }
+.stat-box { background: var(--surface); border: 1px solid var(--border); border-radius: var(--rl); padding: 14px; }
+.stat-lbl { font-size: 12px; color: var(--text-2); margin-bottom: 4px; }
+.stat-val { font-size: 24px; font-weight: 600; color: var(--text); font-family: var(--mono); }
+.prog-bar { background: var(--bg); border-radius: 6px; height: 8px; overflow: hidden; margin: 4px 0; }
+.prog-fill { height: 100%; border-radius: 6px; transition: width .4s ease; }
+
+/* ── Reminders ───────────────────────────────────────────── */
+.remind-item {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--rl); padding: 12px;
+  display: flex; align-items: flex-start; gap: 10px; margin-bottom: 8px;
+}
+.remind-icon {
+  width: 32px; height: 32px; border-radius: var(--r);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 13px; font-weight: 700; flex-shrink: 0; font-family: var(--mono);
+}
+
+/* ── Modals ──────────────────────────────────────────────── */
+.modal-backdrop {
+  position: fixed; inset: 0; background: rgba(15,23,42,0.4);
+  display: flex; align-items: flex-start; justify-content: center;
+  padding: 40px 16px; z-index: 100; overflow-y: auto;
+}
+.modal {
+  background: var(--surface); border-radius: var(--rxl);
+  border: 1px solid var(--border); width: min(580px, 100%);
+  padding: 20px; box-shadow: var(--shadow);
+  margin: auto;
+}
+.modal h2 { font-size: 16px; font-weight: 600; margin-bottom: 16px; color: var(--text); }
+.fg { margin-bottom: 12px; }
+.fl { font-size: 12px; color: var(--text-2); margin-bottom: 4px; display: block; font-weight: 500; }
+.fg input, .fg select, .fg textarea { width: 100%; }
+.fg textarea { height: 64px; resize: vertical; }
+.frow { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.mfoot {
+  display: flex; justify-content: flex-end; gap: 8px;
+  margin-top: 16px; padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.divider { height: 1px; background: var(--border); margin: 14px 0; }
+.section-label {
+  font-size: 12px; font-weight: 600; color: var(--text-2);
+  text-transform: uppercase; letter-spacing: 0.06em;
+  display: flex; justify-content: space-between; align-items: center;
+  margin-bottom: 8px;
+}
+
+/* ── Attachment rows ─────────────────────────────────────── */
+.att-row {
+  display: flex; align-items: center; gap: 9px;
+  padding: 8px 10px; border: 1px solid var(--border);
+  border-radius: var(--r); margin-bottom: 6px;
+  background: var(--bg);
+}
+.att-icon {
+  width: 28px; height: 28px; border-radius: 6px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 700; flex-shrink: 0; font-family: var(--mono);
+}
+.att-gmail-icon { background: #FEE2E2; color: #B91C1C; }
+.att-link-icon  { background: #DBEAFE; color: #1D4ED8; }
+.att-file-icon  { background: #DCFCE7; color: #166534; }
+
+/* ── Tag input ───────────────────────────────────────────── */
+.tag-wrap {
+  display: flex; flex-wrap: wrap; gap: 5px;
+  padding: 6px 9px; border: 1px solid var(--border-med);
+  border-radius: var(--r); min-height: 36px; align-items: center;
+  background: var(--surface); cursor: text;
+}
+.tag-wrap:focus-within { border-color: var(--acc); }
+.tag-wrap input {
+  border: none; outline: none; padding: 0;
+  background: transparent; color: var(--text);
+  flex: 1; min-width: 80px; font-size: 13px;
+}
+
+/* ── Participant chip ────────────────────────────────────── */
+.p-chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 3px 9px 3px 5px; border-radius: 20px;
+  background: var(--bg); border: 1px solid var(--border);
+  font-size: 12px; font-weight: 500; color: var(--text); margin: 2px;
+}
+.p-chip-x { cursor: pointer; color: var(--text-3); font-size: 11px; }
+.p-chip-x:hover { color: #B91C1C; }
+
+/* ── Gmail compose box ───────────────────────────────────── */
+.gmail-box { background: #FEF2F2; border: 1px solid rgba(185,28,28,0.2); border-radius: var(--r); padding: 10px 12px; margin-bottom: 10px; }
+.gmail-field { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid rgba(185,28,28,0.12); font-size: 13px; }
+.gmail-field:last-child { border-bottom: none; }
+.gmail-lbl { font-size: 11px; font-weight: 600; color: #B91C1C; width: 46px; flex-shrink: 0; text-transform: uppercase; letter-spacing: 0.05em; }
+.gmail-field input { border: none; background: transparent; flex: 1; color: var(--text); padding: 0; font-size: 13px; outline: none; }
+
+/* ── Settings ────────────────────────────────────────────── */
+.settings-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--rl); padding: 16px; margin-bottom: 12px; }
+.settings-card h3 { font-size: 14px; font-weight: 600; color: var(--text); margin-bottom: 12px; padding-bottom: 9px; border-bottom: 1px solid var(--border); }
+.status-item { display: flex; align-items: center; gap: 7px; padding: 7px 10px; background: var(--bg); border-radius: var(--r); margin-bottom: 5px; }
+.status-item input { flex: 1; border: none; background: transparent; color: var(--text); outline: none; font-size: 13px; }
+.member-row { display: flex; align-items: center; gap: 9px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.member-row:last-child { border-bottom: none; }
+.member-ava { width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; background: var(--acc-l); color: var(--acc-t); flex-shrink: 0; }
+.toggle-wrap {
+  width: 38px; height: 22px; border-radius: 11px; cursor: pointer;
+  flex-shrink: 0; position: relative; transition: background .2s;
+}
+.toggle-knob {
+  width: 18px; height: 18px; border-radius: 50%; background: #fff;
+  position: absolute; top: 2px; transition: left .2s;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+}
+
+/* ── Pricing ─────────────────────────────────────────────── */
+.plan-card { border: 1px solid var(--border); border-radius: var(--rxl); padding: 20px; }
+.plan-card.featured { border: 2px solid var(--acc); }
+.plan-name { font-size: 13px; font-weight: 600; color: var(--text-2); margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.06em; }
+.plan-card.featured .plan-name { color: var(--acc); }
+.plan-price { font-size: 28px; font-weight: 700; color: var(--text); font-family: var(--mono); }
+.plan-period { font-size: 12px; color: var(--text-3); margin-bottom: 14px; }
+.plan-feat { font-size: 13px; color: var(--text-2); padding: 4px 0; display: flex; align-items: center; gap: 6px; }
+.plan-feat::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: var(--acc); flex-shrink: 0; }
+
+/* ── Workspace switcher ──────────────────────────────────── */
+.ws-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 13px; border: 1px solid var(--border);
+  border-radius: var(--rl); margin-bottom: 8px; cursor: pointer;
+  background: var(--surface); transition: border-color .15s;
+}
+.ws-item:hover { border-color: var(--border-med); }
+.ws-item.active { border-color: var(--acc); background: var(--acc-l); }
+.ws-ava { width: 38px; height: 38px; border-radius: var(--r); display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; background: var(--acc-l); color: var(--acc-t); }
+
+/* ── Toast ───────────────────────────────────────────────── */
+#toast-container {
+  position: fixed; bottom: 20px; right: 20px;
+  display: flex; flex-direction: column; gap: 6px; z-index: 999; pointer-events: none;
+}
+.toast {
+  background: var(--text); color: #F8FAFC; padding: 10px 16px;
+  border-radius: var(--r); font-size: 13px; font-weight: 500;
+  animation: toastIn .2s ease;
+}
+@keyframes toastIn { from { transform: translateY(10px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+/* ── Empty state ─────────────────────────────────────────── */
+.empty { text-align: center; padding: 48px 20px; color: var(--text-3); }
+.empty-icon { font-size: 32px; margin-bottom: 12px; opacity: 0.4; }
+.empty p { font-size: 14px; }
+
+/* ── Responsive ──────────────────────────────────────────── */
+@media (max-width: 600px) {
+  .topbar { padding: 0 12px; }
+  .content { padding: 12px; }
+  .frow { grid-template-columns: 1fr; }
+  .plan-cards { grid-template-columns: 1fr !important; }
+  .stats-grid { grid-template-columns: 1fr 1fr; }
+}
+
+/* ── Auth screen ─────────────────────────────────────────── */
+#auth-screen {
+  display: none; position: fixed; inset: 0;
+  background: var(--bg); z-index: 200;
+  flex-direction: column; align-items: center; justify-content: center;
+  gap: 16px;
+}
+.auth-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--rxl); padding: 32px; width: min(380px, 90vw); text-align: center; }
+.auth-logo { font-size: 22px; font-weight: 700; color: var(--acc); margin-bottom: 4px; }
+.auth-sub { font-size: 14px; color: var(--text-2); margin-bottom: 24px; }
+.auth-or { font-size: 12px; color: var(--text-3); margin: 14px 0; }
+</style>
+</head>
+<body>
+
+<!-- ── AUTH SCREEN (shown if Firebase is configured) ──── -->
+<div id="auth-screen">
+  <div class="auth-card">
+    <div class="auth-logo" id="authLogo">FlowTrack</div>
+    <div class="auth-sub">Task & Project Tracker</div>
+    <button class="btn btn-primary" style="width:100%;justify-content:center;height:40px;font-size:14px" onclick="signInGoogle()">
+      Sign in with Google
+    </button>
+    <div class="auth-or">— or —</div>
+    <button class="btn" style="width:100%;justify-content:center" onclick="continueLocal()">
+      Continue without account
+    </button>
+    <div style="font-size:11px;color:var(--text-3);margin-top:14px">
+      Local mode: data saved in this browser only
+    </div>
+  </div>
+</div>
+
+<div id="toast-container"></div>
+
+<!-- ── MAIN APP ───────────────────────────────────────── -->
+<div class="app" id="theApp">
+
+  <div class="topbar">
+    <div class="brand" id="brandName">FlowTrack</div>
+    <div style="display:flex;align-items:center;gap:8px">
+      <span id="wsLabel" onclick="showPane('ws')"
+        style="font-size:12px;padding:3px 10px;border-radius:20px;border:1px solid var(--border);color:var(--text-2);cursor:pointer">
+        My Workspace
+      </span>
+      <button class="btn btn-sm" onclick="showPane('settings')">Settings</button>
+      <button class="btn btn-primary btn-sm" id="addBtn" onclick="openModal()">+ Add task</button>
+    </div>
+  </div>
+
+  <div class="tabs" id="tabBar">
+    <div class="tab on"  onclick="goTab('board',this)">Board</div>
+    <div class="tab"     onclick="goTab('kanban',this)">Kanban</div>
+    <div class="tab"     onclick="goTab('calendar',this)">Calendar</div>
+    <div class="tab"     onclick="goTab('reminders',this)">Reminders</div>
+    <div class="tab"     onclick="goTab('stats',this)">Stats</div>
+    <div class="tab"     onclick="showPane('pricing')">Pricing</div>
+  </div>
+
+  <div class="toolbar" id="tlbar">
+    <input type="text" id="sBox" placeholder="Search tasks…" oninput="render()">
+    <select id="sfilt" onchange="render()"><option value="">All statuses</option></select>
+    <select id="pfilt" onchange="render()"><option value="">All priorities</option></select>
+    <select id="ofilt" onchange="render()"><option value="">All members</option></select>
+  </div>
+
+  <div class="content" id="mainC"></div>
+</div>
+
+<!-- ── OVERLAY (modals) ───────────────────────────────── -->
+<div id="overlay"></div>
+
+<script>
+/* ══════════════════════════════════════════════════════════
+   FLOWTRACK — CORE ENGINE
+   ══════════════════════════════════════════════════════════ */
+
+/* ── Helpers ─────────────────────────────────────────────── */
+const NOW = new Date(); NOW.setHours(0,0,0,0);
+const fmtD = d => d ? new Date(d).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}) : '—';
+const dUntil = s => { if(!s) return null; let d=new Date(s); d.setHours(0,0,0,0); return Math.ceil((d-NOW)/86400000); };
+const uid = () => Math.random().toString(36).slice(2,9);
+
+/* ── Theme presets ───────────────────────────────────────── */
+const ACCENTS = [
+  {n:'Ocean',   a:'#2563EB', l:'#EFF6FF', t:'#1D4ED8', d:'#1E40AF'},
+  {n:'Forest',  a:'#16A34A', l:'#F0FDF4', t:'#166534', d:'#14532D'},
+  {n:'Crimson', a:'#DC2626', l:'#FEF2F2', t:'#B91C1C', d:'#991B1B'},
+  {n:'Violet',  a:'#7C3AED', l:'#F5F3FF', t:'#6D28D9', d:'#5B21B6'},
+  {n:'Teal',    a:'#0D9488', l:'#F0FDFA', t:'#0F766E', d:'#115E59'},
+  {n:'Amber',   a:'#D97706', l:'#FFFBEB', t:'#B45309', d:'#92400E'},
+  {n:'Rose',    a:'#E11D48', l:'#FFF1F2', t:'#BE123C', d:'#9F1239'},
+  {n:'Slate',   a:'#475569', l:'#F8FAFC', t:'#334155', d:'#1E293B'},
+];
+
+/* ── Status colors ───────────────────────────────────────── */
+const STC = ['#6B7280','#2563EB','#DC2626','#16A34A','#D97706','#7C3AED','#0D9488','#E11D48'];
+const PRC = [
+  ['#FEF2F2','#B91C1C'],
+  ['#EFF6FF','#1D4ED8'],
+  ['#F0FDF4','#166534'],
+  ['#F8FAFC','#475569'],
+];
+
+/* ── Default workspace factory ───────────────────────────── */
+function mkWs(name) {
+  return {
+    id: uid(), name, brandName: name,
+    accent: ACCENTS[0], customAccent: null,
+    statuses: ['Not started','In progress','Blocked','Completed','On hold'],
+    priorities: ['P0 Critical','P1 High','P2 Medium','P3 Low'],
+    members: [{id:uid(), name:'Admin', email:'admin@example.com', role:'Admin'}],
+    groups: ['General','Personal','Work'],
+    tasks: [], showProgress: true, plan: 'free'
+  };
+}
+
+/* ── State ───────────────────────────────────────────────── */
+let ST;
+try { ST = JSON.parse(localStorage.getItem('ft_v4') || 'null'); } catch(e) { ST = null; }
+if (!ST) {
+  const ws = mkWs('My Workspace');
+  ws.plan = 'pro';
+  ws.tasks = [
+    {
+      id: uid(), name: 'Launch website redesign', prio: 'P0 Critical',
+      status: 'In progress', owner: 'Admin', participants: [], group: 'Work',
+      start: '2026-04-10', end: '2026-04-30',
+      notes: 'Homepage + landing pages. Mobile-first approach.',
+      tags: ['design','dev'],
+      links: [
+        {id:uid(), label:'Figma mockup', url:'https://figma.com/file/example', type:'link'},
+        {id:uid(), label:'Client feedback — Re: Homepage', url:'https://mail.google.com/mail/u/0/#inbox/abc123', type:'gmail', from:'client@example.com', subject:'Re: Homepage Review', preview:'Looks great overall! Just one change needed on the hero section — the CTA button color...'}
+      ]
+    },
+    {
+      id: uid(), name: 'Q2 investor report', prio: 'P1 High',
+      status: 'Not started', owner: 'Admin', participants: [], group: 'Work',
+      start: '', end: '2026-05-05',
+      notes: 'Include ARR growth, user metrics, roadmap.',
+      tags: ['finance'], links: [{id:uid(), label:'Report draft', url:'https://drive.google.com/file/example', type:'file'}]
+    },
+    {
+      id: uid(), name: 'Onboard new client', prio: 'P2 Medium',
+      status: 'Not started', owner: '', participants: [
+        {id:uid(), name:'Priya Sharma', email:'priya@client.com', role:'Client', tags:['review','sign-off']}
+      ],
+      group: 'Work', start: '', end: '2026-05-10',
+      notes: '', tags: ['sales'], links: []
+    },
+  ];
+  ST = { workspaces: [ws], activeId: ws.id, curTab: 'board', user: null };
+}
+
+/* ── Accessors ───────────────────────────────────────────── */
+function ws()    { return ST.workspaces.find(w => w.id === ST.activeId); }
+function tasks() { return ws().tasks || []; }
+function filtered() {
+  const q  = (document.getElementById('sBox')   || {}).value || '';
+  const sf = (document.getElementById('sfilt')  || {}).value || '';
+  const pf = (document.getElementById('pfilt')  || {}).value || '';
+  const of = (document.getElementById('ofilt')  || {}).value || '';
+  return tasks().filter(t => {
+    if (q  && !t.name.toLowerCase().includes(q.toLowerCase())) return false;
+    if (sf && t.status !== sf) return false;
+    if (pf && t.prio   !== pf) return false;
+    if (of && t.owner  !== of) return false;
+    return true;
+  });
+}
+
+/* ── Persistence ─────────────────────────────────────────── */
+function save() { try { localStorage.setItem('ft_v4', JSON.stringify(ST)); } catch(e) {} }
+
+/* ── Theme ───────────────────────────────────────────────── */
+function applyTheme() {
+  const w = ws(); const a = w.customAccent || w.accent;
+  const acc = a.a || a.acc; const light = a.l || a.light; const text = a.t || a.text;
+  document.documentElement.style.setProperty('--acc',   acc);
+  document.documentElement.style.setProperty('--acc-l', light);
+  document.documentElement.style.setProperty('--acc-t', text);
+  document.documentElement.style.setProperty('--acc-d', a.d || a.dark || text);
+  const b = document.getElementById('brandName');
+  if (b) b.textContent = w.brandName || w.name;
+  const wl = document.getElementById('wsLabel');
+  if (wl) wl.textContent = w.name;
+  document.title = (w.brandName || w.name) + ' — Task Tracker';
+  fillFilters();
+}
+
+function fillFilters() {
+  const w = ws();
+  const sf = document.getElementById('sfilt'); if (!sf) return;
+  sf.innerHTML = '<option value="">All statuses</option>' + w.statuses.map(s => `<option>${s}</option>`).join('');
+  document.getElementById('pfilt').innerHTML = '<option value="">All priorities</option>' + w.priorities.map(p => `<option>${p}</option>`).join('');
+  document.getElementById('ofilt').innerHTML = '<option value="">All members</option>' + w.members.map(m => `<option>${m.name}</option>`).join('');
+}
+
+/* ── Status & Priority colors ────────────────────────────── */
+function sc(s)  { const i = ws().statuses.indexOf(s); return STC[i % STC.length] || '#6B7280'; }
+function pc(p)  { const i = ws().priorities.indexOf(p); return PRC[i % PRC.length] || PRC[3]; }
+
+/* ── Participant avatars ──────────────────────────────────── */
+function partAvas(t, max=3) {
+  if (!t.participants || !t.participants.length) return '';
+  const shown = t.participants.slice(0, max);
+  return `<div class="ava-stack" style="margin-left:4px">
+    ${shown.map(p => `<div class="ava" title="${p.name} (${p.role||'participant'})">${p.name.substring(0,2).toUpperCase()}</div>`).join('')}
+    ${t.participants.length > max ? `<div class="ava" style="background:var(--bg);color:var(--text-2)">+${t.participants.length-max}</div>` : ''}
+  </div>`;
+}
+
+/* ── Attachment pills ────────────────────────────────────── */
+function attPills(t, max=2) {
+  if (!t.links || !t.links.length) return '';
+  return t.links.slice(0, max).map(l => {
+    const cls = l.type==='gmail' ? 'att-gmail-pill' : l.type==='link' ? 'att-link-pill' : 'att-file-pill';
+    const icon = l.type==='gmail' ? 'G' : l.type==='link' ? '↗' : 'F';
+    return `<span class="att-pill ${cls}">${icon} ${l.label.substring(0,20)}${l.label.length>20?'…':''}</span>`;
+  }).join('') + (t.links.length > max ? `<span class="tag">+${t.links.length-max}</span>` : '');
+}
+
+/* ══════════════════════════════════════════════════════════
+   RENDER FUNCTIONS
+   ══════════════════════════════════════════════════════════ */
+
+/* ── Board ───────────────────────────────────────────────── */
+function renderBoard() {
+  const list = filtered();
+  if (!list.length) { document.getElementById('mainC').innerHTML = `<div class="empty"><div class="empty-icon">▣</div><p>No tasks match your filters.<br>Try adding one!</p></div>`; return; }
+  document.getElementById('mainC').innerHTML = `<div class="grid">${list.map(t => cardH(t)).join('')}</div>`;
+}
+
+function cardH(t, mini=false) {
+  const du = dUntil(t.end);
+  const ov = du !== null && du < 0 && t.status !== ws().statuses[ws().statuses.length-1];
+  const urgTag = ov
+    ? `<span style="font-size:10px;padding:1px 6px;border-radius:10px;background:#FEE2E2;color:#B91C1C;margin-left:4px;font-family:var(--mono)">${Math.abs(du)}d overdue</span>`
+    : (du!==null && du<=3 && du>=0 ? `<span style="font-size:10px;padding:1px 6px;border-radius:10px;background:#FFFBEB;color:#B45309;margin-left:4px;font-family:var(--mono)">due ${du}d</span>` : '');
+  const [pb,pt] = pc(t.prio); const color = sc(t.status);
+  const tagPills = (t.tags||[]).slice(0,3).map(tg => `<span class="tag">${tg}</span>`).join('');
+  if (mini) return `<div class="kcard" onclick="openDetail('${t.id}')">
+    <div class="kcard-name">${t.name}${urgTag}</div>
+    <div class="status-row"><span class="dot" style="background:${color}"></span><span style="font-size:12px;color:var(--text-2)">${t.status}</span>${partAvas(t,2)}</div>
+    ${tagPills ? `<div style="margin-top:5px;display:flex;flex-wrap:wrap;gap:3px">${tagPills}</div>` : ''}
+  </div>`;
+  return `<div class="card${ov?' overdue':''}" style="border-left-color:${color}" onclick="openDetail('${t.id}')">
+    <div class="card-top">
+      <span class="task-name">${t.name}${urgTag}</span>
+      <span class="badge" style="background:${pb};color:${pt}">${t.prio}</span>
+    </div>
+    <div class="status-row">
+      <span class="dot" style="background:${color}"></span>
+      <span style="font-size:12px;color:var(--text-2)">${t.status}</span>
+      ${t.owner ? `<span class="tag" style="margin-left:auto">${t.owner.split(' ')[0]}</span>` : ''}
+      ${partAvas(t)}
+    </div>
+    ${t.end ? `<div class="meta"><span>${fmtD(t.end)}</span></div>` : ''}
+    ${tagPills ? `<div class="meta" style="margin-top:5px;display:flex;flex-wrap:wrap;gap:3px">${tagPills}</div>` : ''}
+    ${t.links&&t.links.length ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:7px">${attPills(t)}</div>` : ''}
+  </div>`;
+}
+
+/* ── Kanban ───────────────────────────────────────────────── */
+function renderKanban() {
+  const list = filtered(); const w = ws();
+  let h = '<div class="kanban">';
+  w.statuses.forEach((col,ci) => {
+    const c = sc(col); const items = list.filter(t => t.status===col);
+    h += `<div class="kcol"><div class="kcol-h" style="border-bottom-color:${c};color:${c}">${col}<span style="font-size:11px;background:var(--bg);padding:1px 7px;border-radius:9px;color:var(--text-2);font-weight:500">${items.length}</span></div>`;
+    h += items.length ? items.map(t => cardH(t,true)).join('') : `<div style="font-size:12px;color:var(--text-3);padding:8px 0">Empty</div>`;
+    h += '</div>';
+  });
+  document.getElementById('mainC').innerHTML = h + '</div>';
+}
+
+/* ── Calendar ─────────────────────────────────────────────── */
+let calM = new Date(NOW.getFullYear(), NOW.getMonth(), 1);
+function renderCalendar() {
+  const yr=calM.getFullYear(), mo=calM.getMonth();
+  const mn = calM.toLocaleDateString('en-IN',{month:'long',year:'numeric'});
+  const fd = new Date(yr,mo,1).getDay(), dm = new Date(yr,mo+1,0).getDate();
+  const tm = {};
+  tasks().forEach(t => { if(t.end){let d=new Date(t.end);if(d.getFullYear()===yr&&d.getMonth()===mo){let k=d.getDate();(tm[k]=tm[k]||[]).push(t);}}});
+  let h = `<div class="cal-wrapper">
+    <div class="cal-nav">
+      <button class="btn btn-sm" onclick="calM=new Date(calM.getFullYear(),calM.getMonth()-1,1);render()">← Prev</button>
+      <span class="cal-month">${mn}</span>
+      <button class="btn btn-sm" onclick="calM=new Date(calM.getFullYear(),calM.getMonth()+1,1);render()">Next →</button>
+    </div>
+    <div class="cal-day-names">${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>`<div class="cal-day-name">${d}</div>`).join('')}</div>
+    <div class="cal-grid">`;
+  for(let i=0;i<fd;i++) h+='<div></div>';
+  for(let d=1;d<=dm;d++){
+    const isT = yr===NOW.getFullYear()&&mo===NOW.getMonth()&&d===NOW.getDate();
+    const items=tm[d]||[];
+    h+=`<div class="cal-cell${isT?' today':''}">
+      <div class="cal-num${isT?' is-today':''}">${d}</div>
+      ${items.slice(0,2).map(t=>`<div class="cal-task-dot" style="color:${sc(t.status)}" onclick="openDetail('${t.id}')">${t.name.substring(0,14)}</div>`).join('')}
+      ${items.length>2?`<div class="cal-task-dot" style="color:var(--text-3)">+${items.length-2} more</div>`:''}
+    </div>`;
+  }
+  document.getElementById('mainC').innerHTML = h + '</div></div>';
+}
+
+/* ── Reminders ───────────────────────────────────────────── */
+function renderReminders() {
+  const w = ws();
+  const up = tasks().filter(t => { const du=dUntil(t.end); return du!==null&&du<=14&&t.status!==w.statuses[w.statuses.length-1]; }).sort((a,b)=>dUntil(a.end)-dUntil(b.end));
+  const nd = tasks().filter(t => !t.end&&t.status!==w.statuses[w.statuses.length-1]&&(t.prio===w.priorities[0]||t.prio===w.priorities[1]));
+  let h = '';
+  if (up.length) {
+    h += `<div style="font-size:11px;font-weight:700;color:var(--text-2);text-transform:uppercase;letter-spacing:0.07em;margin-bottom:9px">Upcoming deadlines</div>`;
+    h += up.map(t => {
+      const du=dUntil(t.end);
+      const [bg,tx,icon] = du<0 ? ['#FEE2E2','#B91C1C','!'] : du<=3 ? ['#FFFBEB','#B45309','~'] : ['#F0FDF4','#166534','*'];
+      const msg = du<0 ? `Overdue by ${Math.abs(du)}d` : du===0 ? 'Due today' : du===1 ? 'Tomorrow' : `In ${du} days`;
+      return `<div class="remind-item">
+        <div class="remind-icon" style="background:${bg};color:${tx}">${icon}</div>
+        <div style="flex:1">
+          <div style="font-size:13px;font-weight:500;color:var(--text)">${t.name}</div>
+          <div style="font-size:12px;color:var(--text-2);margin-top:2px">${msg} · ${t.owner||'Unassigned'} · ${t.prio}</div>
+          <span style="font-size:12px;color:var(--acc);cursor:pointer;margin-top:4px;display:inline-block" onclick="openDetail('${t.id}')">View task →</span>
+        </div>
+        ${t.end?`<button class="btn btn-sm" onclick="calEx('${t.id}')">+ Calendar</button>`:''}
+      </div>`;
+    }).join('');
+  }
+  if (nd.length) {
+    h += `<div style="font-size:11px;font-weight:700;color:var(--text-2);text-transform:uppercase;letter-spacing:0.07em;margin:16px 0 9px">High priority — no deadline set</div>`;
+    h += nd.map(t => `<div class="remind-item">
+      <div class="remind-icon" style="background:var(--bg);color:var(--text-3);font-size:16px">?</div>
+      <div style="flex:1">
+        <div style="font-size:13px;font-weight:500;color:var(--text)">${t.name}</div>
+        <div style="font-size:12px;color:var(--text-2);margin-top:2px">${t.prio} · ${t.owner||'Unassigned'}</div>
+        <span style="font-size:12px;color:var(--acc);cursor:pointer;display:inline-block;margin-top:4px" onclick="openEdit('${t.id}')">Set deadline →</span>
+      </div>
+    </div>`).join('');
+  }
+  if (!up.length && !nd.length) h = `<div class="empty"><div class="empty-icon">✓</div><p>All clear — no upcoming reminders!</p></div>`;
+  document.getElementById('mainC').innerHTML = h;
+}
+
+/* ── Stats ───────────────────────────────────────────────── */
+function renderStats() {
+  const w=ws(); const all=tasks();
+  const done = all.filter(t=>t.status===w.statuses[w.statuses.length-1]).length;
+  const pct  = all.length ? Math.round(done/all.length*100) : 0;
+  const ov   = all.filter(t=>{const du=dUntil(t.end);return du!==null&&du<0&&t.status!==w.statuses[w.statuses.length-1];}).length;
+  const byP  = (p) => all.filter(t=>t.prio===p).length;
+  let h = `<div class="stats-grid">
+    <div class="stat-box"><div class="stat-lbl">Total tasks</div><div class="stat-val">${all.length}</div></div>
+    <div class="stat-box"><div class="stat-lbl">Completed</div><div class="stat-val" style="color:#16A34A">${done}</div></div>
+    <div class="stat-box"><div class="stat-lbl">Overdue</div><div class="stat-val" style="color:#DC2626">${ov}</div></div>
+    <div class="stat-box"><div class="stat-lbl">Completion</div><div class="stat-val">${pct}%</div></div>
+  </div>`;
+  h += `<div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--rl);padding:14px;margin-bottom:12px">
+    <div style="font-size:12px;font-weight:600;color:var(--text-2);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:12px">By status</div>`;
+  w.statuses.forEach(s => {
+    const c=all.filter(t=>t.status===s).length;
+    const p=all.length?Math.round(c/all.length*100):0;
+    h+=`<div style="margin-bottom:10px">
+      <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px">
+        <span style="color:${sc(s)};font-weight:500">${s}</span>
+        <span style="color:var(--text-2);font-family:var(--mono)">${c} · ${p}%</span>
+      </div>
+      <div class="prog-bar"><div class="prog-fill" style="width:${p}%;background:${sc(s)}"></div></div>
+    </div>`;
+  });
+  h += '</div>';
+  if (w.members.length) {
+    h += `<div style="background:var(--surface);border:1px solid var(--border);border-radius:var(--rl);padding:14px">
+      <div style="font-size:12px;font-weight:600;color:var(--text-2);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:12px">By member</div>`;
+    w.members.forEach(m => {
+      const total=all.filter(t=>t.owner===m.name).length;
+      const mdone=all.filter(t=>t.owner===m.name&&t.status===w.statuses[w.statuses.length-1]).length;
+      const mp=total?Math.round(mdone/total*100):0;
+      h+=`<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+        <div class="member-ava">${m.name.substring(0,2).toUpperCase()}</div>
+        <div style="flex:1">
+          <div style="font-size:13px;font-weight:500;color:var(--text)">${m.name} <span style="font-size:11px;color:var(--text-3);font-weight:400">${total} tasks</span></div>
+          <div class="prog-bar" style="margin:4px 0 2px"><div class="prog-fill" style="width:${mp}%;background:var(--acc)"></div></div>
+          <div style="font-size:11px;color:var(--text-3);font-family:var(--mono)">${mdone}/${total} done · ${mp}%</div>
+        </div>
+      </div>`;
+    });
+    h += '</div>';
+  }
+  document.getElementById('mainC').innerHTML = h;
+}
+
+/* ── Main render dispatcher ──────────────────────────────── */
+function render() {
+  const t = ST.curTab;
+  if (t==='board')     renderBoard();
+  else if (t==='kanban')    renderKanban();
+  else if (t==='calendar')  renderCalendar();
+  else if (t==='reminders') renderReminders();
+  else if (t==='stats')     renderStats();
+}
+
+function goTab(tab, el) {
+  ST.curTab = tab; save();
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('on'));
+  if (el) el.classList.add('on');
+  document.getElementById('overlay').innerHTML = '';
+  const mc = document.getElementById('mainC');
+  if (mc) { mc.style.display = ''; mc.style.overflow = 'auto'; }
+  const tl = document.getElementById('tlbar');
+  if (tl) tl.style.display = '';
+  render();
+}
+
+/* ══════════════════════════════════════════════════════════
+   TASK MODAL — Add / Edit
+   ══════════════════════════════════════════════════════════ */
+
+let _editId = null, _dLinks = [], _dParts = [], _dTags = [];
+
+function openModal(id=null) {
+  _editId = id;
+  const w = ws(); const t = id ? tasks().find(x=>x.id===id) : null;
+  _dLinks = t ? JSON.parse(JSON.stringify(t.links||[])) : [];
+  _dParts = t ? JSON.parse(JSON.stringify(t.participants||[])) : [];
+  _dTags  = t ? (t.tags||[]).slice() : [];
+  renderModal();
+}
+function openEdit(id) { closeOv(); openModal(id); }
+function closeOv()    { document.getElementById('overlay').innerHTML = ''; _editId = null; }
+
+function renderModal() {
+  const w = ws(); const t = _editId ? tasks().find(x=>x.id===_editId) : null;
+  const tagPills = _dTags.map((tg,i) => `<span class="badge tag-blue" style="cursor:pointer;margin:1px" onclick="rmTag(${i})">${tg} ×</span>`).join('');
+  const partChips = _dParts.map((p,i) => `<span class="p-chip">
+    <div class="ava" style="width:18px;height:18px;font-size:9px">${p.name.substring(0,2).toUpperCase()}</div>
+    ${p.name}${p.role?` <span style="color:var(--text-3);font-size:11px">(${p.role})</span>`:''}
+    ${p.tags&&p.tags.length ? p.tags.map(tg=>`<span class="badge tag-blue" style="font-size:10px;padding:1px 5px">${tg}</span>`).join('') : ''}
+    <span class="p-chip-x" onclick="rmPart(${i})">×</span>
+  </span>`).join('');
+  const linkRows = _dLinks.map((l,i) => {
+    const [ic,cls] = l.type==='gmail' ? ['G','att-gmail-icon'] : l.type==='link' ? ['↗','att-link-icon'] : ['F','att-file-icon'];
+    const sub = l.type==='gmail'&&l.subject ? `<div style="font-size:11px;color:var(--text-2);margin-top:1px">${l.subject} · ${l.from||''}</div>` : `<div style="font-size:11px;color:var(--text-3)">${l.url.substring(0,48)}</div>`;
+    return `<div class="att-row"><div class="att-icon ${cls}">${ic}</div>
+      <div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:500;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${l.label}</div>${sub}</div>
+      <button class="btn btn-danger btn-xs" onclick="rmLink(${i})">×</button>
+    </div>`;
+  }).join('');
+
+  const html = `<div class="modal-backdrop" id="mBg" onclick="bgC(event,'mBg',closeOv)">
+  <div class="modal">
+    <h2>${_editId ? 'Edit task' : 'Add task'}</h2>
+    <div class="fg"><label class="fl">Task name</label><input id="f_n" value="${t?escH(t.name):''}" placeholder="What needs to be done?"></div>
+    <div class="frow">
+      <div class="fg"><label class="fl">Priority</label><select id="f_p">${w.priorities.map(p=>`<option${t&&t.prio===p?' selected':''}>${p}</option>`).join('')}</select></div>
+      <div class="fg"><label class="fl">Status</label><select id="f_s">${w.statuses.map(s=>`<option${t&&t.status===s?' selected':''}>${s}</option>`).join('')}</select></div>
+    </div>
+    <div class="frow">
+      <div class="fg"><label class="fl">Assigned to</label><select id="f_o"><option value="">Unassigned</option>${w.members.map(m=>`<option${t&&t.owner===m.name?' selected':''}>${m.name}</option>`).join('')}</select></div>
+      <div class="fg"><label class="fl">Group</label><select id="f_g">${(w.groups||['General']).map(g=>`<option${t&&t.group===g?' selected':''}>${g}</option>`).join('')}</select></div>
+    </div>
+    <div class="frow">
+      <div class="fg"><label class="fl">Start date</label><input type="date" id="f_st" value="${t&&t.start?t.start.substring(0,10):''}"></div>
+      <div class="fg"><label class="fl">Deadline</label><input type="date" id="f_e"  value="${t&&t.end?t.end.substring(0,10):''}"></div>
+    </div>
+    <div class="fg"><label class="fl">Notes</label><textarea id="f_notes">${t?escH(t.notes||''):''}</textarea></div>
+
+    <div class="divider"></div>
+    <div class="section-label">Tags</div>
+    <div class="tag-wrap" id="tagWrap" onclick="document.getElementById('tagIn').focus()">
+      ${tagPills}
+      <input id="tagIn" placeholder="Type tag + Enter…" onkeydown="addTagKey(event)">
+    </div>
+
+    <div class="divider"></div>
+    <div class="section-label">
+      <span>Participants <span style="font-weight:400;font-size:11px;text-transform:none">(can add tags &amp; be linked to Gmail threads)</span></span>
+      <button class="btn btn-sm" onclick="openAddPart()">+ Add participant</button>
+    </div>
+    <div id="partWrap" style="display:flex;flex-wrap:wrap;gap:4px;min-height:28px">
+      ${partChips || '<span style="font-size:12px;color:var(--text-3);padding:4px 0">No participants yet</span>'}
+    </div>
+
+    <div class="divider"></div>
+    <div class="section-label">Attachments &amp; links</div>
+    <div id="linkRows">${linkRows || '<div style="font-size:12px;color:var(--text-3);padding:4px 0">No attachments yet</div>'}</div>
+    <div style="display:flex;gap:7px;margin-top:9px;flex-wrap:wrap">
+      <button class="btn btn-link-add btn-sm" onclick="openAddLink('link')">+ Link / URL</button>
+      <button class="btn btn-gmail btn-sm" onclick="openAddLink('gmail')">+ Gmail thread</button>
+      <button class="btn btn-file btn-sm" onclick="openAddLink('file')">+ File reference</button>
+    </div>
+
+    <div class="mfoot">
+      <button class="btn" onclick="closeOv()">Cancel</button>
+      ${_editId ? `<button class="btn btn-danger btn-sm" onclick="delTask('${_editId}')">Delete</button>` : ''}
+      <button class="btn btn-primary" onclick="saveTask()">Save task</button>
+    </div>
+  </div></div>`;
+  document.getElementById('overlay').innerHTML = html;
+}
+
+/* ── Tag ops ─────────────────────────────────────────────── */
+function addTagKey(e) {
+  if (e.key==='Enter' || e.key===',') {
+    e.preventDefault();
+    const v = e.target.value.trim().replace(/,$/,'');
+    if (v && !_dTags.includes(v)) { _dTags.push(v); renderModal(); }
+    else e.target.value = '';
+  }
+}
+function rmTag(i)  { _dTags.splice(i,1); renderModal(); }
+function rmLink(i) { _dLinks.splice(i,1); renderModal(); }
+function rmPart(i) { _dParts.splice(i,1); renderModal(); }
+
+/* ── Add Link / Gmail / File ─────────────────────────────── */
+function openAddLink(type) {
+  const isGmail = type==='gmail';
+  const inner = `<div class="modal" style="max-width:460px">
+    <h2>${isGmail ? 'Link Gmail thread' : type==='file' ? 'Add file reference' : 'Add link / URL'}</h2>
+    ${isGmail ? `
+      <p style="font-size:13px;color:var(--text-2);margin-bottom:12px">Paste the Gmail URL and fill in metadata for easy reference inside your task.</p>
+      <div class="gmail-box">
+        <div class="gmail-field"><span class="gmail-lbl">From</span><input id="gl_from" placeholder="sender@example.com"></div>
+        <div class="gmail-field"><span class="gmail-lbl">Subject</span><input id="gl_sub" placeholder="Email subject line"></div>
+        <div class="gmail-field"><span class="gmail-lbl">Preview</span><input id="gl_pre" placeholder="First line of the email…"></div>
+      </div>
+      <div class="fg"><label class="fl">Gmail URL <span style="font-size:11px;color:var(--text-3)">(copy from browser address bar)</span></label>
+        <input id="gl_url" placeholder="https://mail.google.com/mail/u/0/#inbox/…"></div>
+      <div class="fg"><label class="fl">Label (short name for this thread)</label>
+        <input id="gl_label" placeholder="e.g. Client feedback — hero section"></div>
+      <div style="font-size:12px;color:var(--text-2);background:var(--bg);border-radius:var(--r);padding:9px;margin-bottom:4px">
+        <strong style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em">Pro tip:</strong> 
+        To get the Gmail URL: open the email → copy the browser URL. For real inbox sync, enable Gmail OAuth in Settings.
+      </div>` : `
+      <div class="fg"><label class="fl">URL</label><input id="gl_url" placeholder="https://…"></div>
+      <div class="fg"><label class="fl">Label</label><input id="gl_label" placeholder="${type==='file'?'e.g. Q2 Report.pdf':'e.g. Figma design, Notion doc'}"></div>`}
+    <div class="mfoot">
+      <button class="btn" onclick="renderModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="saveLink('${type}')">Add</button>
+    </div>
+  </div>`;
+  document.getElementById('overlay').innerHTML = `<div class="modal-backdrop" id="mBg2" onclick="bgC(event,'mBg2',renderModal)">${inner}</div>`;
+}
+
+function saveLink(type) {
+  const url   = (document.getElementById('gl_url')  ||{}).value||'';
+  const label = (document.getElementById('gl_label')||{}).value||(url.substring(0,30))||'Link';
+  const obj   = {id:uid(), type, url, label};
+  if (type==='gmail') {
+    obj.from    = (document.getElementById('gl_from')||{}).value||'';
+    obj.subject = (document.getElementById('gl_sub') ||{}).value||'';
+    obj.preview = (document.getElementById('gl_pre') ||{}).value||'';
+  }
+  _dLinks.push(obj); renderModal(); toast('Attachment added');
+}
+
+/* ── Add participant ─────────────────────────────────────── */
+let _selPtags = new Set();
+function openAddPart() {
+  const w = ws(); _selPtags = new Set();
+  const tagToggles = _dTags.map((tg,i) => `<span id="ptog_${i}" class="badge tag-blue" style="cursor:pointer;margin:2px;border:1px solid transparent" onclick="togPtag(${i})">${tg}</span>`).join('');
+  const inner = `<div class="modal" style="max-width:420px">
+    <h2>Add participant</h2>
+    <div class="fg"><label class="fl">Choose from team members</label>
+      <select id="pp_m" onchange="fillPart(this)"><option value="">— or enter manually —</option>${w.members.map(m=>`<option value="${m.name}|${m.email}">${m.name} (${m.email})</option>`).join('')}</select>
+    </div>
+    <div class="frow">
+      <div class="fg"><label class="fl">Name</label><input id="pp_n" placeholder="Full name"></div>
+      <div class="fg"><label class="fl">Email</label><input id="pp_e" placeholder="email@example.com" type="email"></div>
+    </div>
+    <div class="fg"><label class="fl">Role / note</label><input id="pp_r" placeholder="e.g. reviewer, client, stakeholder, approver"></div>
+    ${_dTags.length ? `
+      <div class="section-label" style="margin-top:4px">Assign tags to this participant <span style="font-weight:400;font-size:11px;text-transform:none">(click to select)</span></div>
+      <div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px">${tagToggles}</div>` : ''}
+    <div class="fg"><label class="fl">Add new tag for this participant</label>
+      <div class="tag-wrap"><input id="pt_in" placeholder="New tag + Enter…" onkeydown="ptNewTag(event)"></div>
+    </div>
+    <div class="mfoot">
+      <button class="btn" onclick="renderModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="savePart()">Add participant</button>
+    </div>
+  </div>`;
+  document.getElementById('overlay').innerHTML = `<div class="modal-backdrop" id="mBg3" onclick="bgC(event,'mBg3',renderModal)">${inner}</div>`;
+}
+function fillPart(sel) {
+  if (!sel.value) return;
+  const [name,email] = sel.value.split('|');
+  document.getElementById('pp_n').value = name;
+  document.getElementById('pp_e').value = email;
+}
+function togPtag(i) {
+  const el = document.getElementById('ptog_'+i);
+  if (_selPtags.has(i)) { _selPtags.delete(i); el.style.border='1px solid transparent'; el.style.opacity='1'; }
+  else { _selPtags.add(i); el.style.border='1px solid var(--acc-t)'; el.style.background='#DBEAFE'; }
+}
+function ptNewTag(e) {
+  if (e.key==='Enter'||e.key===',') {
+    e.preventDefault(); const v=e.target.value.trim(); if(!v) return;
+    if (!_dTags.includes(v)) _dTags.push(v);
+    _selPtags.add(_dTags.indexOf(v)); e.target.value='';
+    openAddPart();
+  }
+}
+function savePart() {
+  const nm = (document.getElementById('pp_n')||{}).value.trim();
+  if (!nm) { toast('Name is required'); return; }
+  const em = (document.getElementById('pp_e')||{}).value.trim();
+  const rl = (document.getElementById('pp_r')||{}).value.trim();
+  const selTags = Array.from(_selPtags).map(i=>_dTags[i]).filter(Boolean);
+  const newTag  = (document.getElementById('pt_in')||{}).value.trim();
+  if (newTag && !_dTags.includes(newTag)) { _dTags.push(newTag); selTags.push(newTag); }
+  _dParts.push({id:uid(), name:nm, email:em, role:rl, tags:selTags});
+  renderModal(); toast('Participant added');
+}
+
+/* ── Save task ───────────────────────────────────────────── */
+function saveTask() {
+  const nm = (document.getElementById('f_n')||{}).value.trim();
+  if (!nm) { toast('Task name is required'); return; }
+  const w = ws();
+  const t = {
+    id: _editId || uid(), name: nm,
+    prio:   document.getElementById('f_p').value,
+    status: document.getElementById('f_s').value,
+    owner:  document.getElementById('f_o').value,
+    group:  document.getElementById('f_g').value,
+    start:  document.getElementById('f_st').value,
+    end:    document.getElementById('f_e').value,
+    notes:  document.getElementById('f_notes').value,
+    tags:   _dTags.slice(),
+    links:  JSON.parse(JSON.stringify(_dLinks)),
+    participants: JSON.parse(JSON.stringify(_dParts)),
+  };
+  if (_editId) { const i=w.tasks.findIndex(x=>x.id===_editId); w.tasks[i]=t; }
+  else w.tasks.unshift(t);
+  save(); closeOv(); render(); toast(_editId ? 'Task updated' : 'Task added');
+}
+
+/* ── Task detail modal ───────────────────────────────────── */
+function openDetail(id) {
+  const w=ws(); const t=tasks().find(x=>x.id===id); if(!t) return;
+  const du=dUntil(t.end); const [pb,pt]=pc(t.prio); const color=sc(t.status);
+  const urgH = du!==null&&du<0&&t.status!==w.statuses[w.statuses.length-1]
+    ? `<span style="font-size:11px;padding:2px 8px;border-radius:10px;background:#FEE2E2;color:#B91C1C;font-family:var(--mono)">Overdue ${Math.abs(du)}d</span>` : '';
+  const tagPills = (t.tags||[]).map(tg=>`<span class="badge tag-blue">${tg}</span>`).join(' ');
+  const pct = t.end&&t.start ? Math.min(100,Math.max(0,Math.round((NOW-new Date(t.start))/(new Date(t.end)-new Date(t.start))*100))) : null;
+
+  const gmailLinks = (t.links||[]).filter(l=>l.type==='gmail');
+  const otherLinks = (t.links||[]).filter(l=>l.type!=='gmail');
+
+  const partSection = t.participants&&t.participants.length ? `
+    <div class="divider"></div>
+    <div style="font-size:12px;font-weight:600;color:var(--text-2);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:9px">Participants (${t.participants.length})</div>
+    ${t.participants.map(p=>`<div style="display:flex;align-items:flex-start;gap:9px;padding:8px 0;border-bottom:1px solid var(--border)">
+      <div class="member-ava" style="width:32px;height:32px;font-size:12px">${p.name.substring(0,2).toUpperCase()}</div>
+      <div style="flex:1">
+        <div style="font-size:13px;font-weight:500;color:var(--text)">${p.name}${p.role?`<span style="font-size:11px;color:var(--text-3);margin-left:5px;font-weight:400">${p.role}</span>`:''}</div>
+        ${p.email?`<div style="font-size:12px;color:var(--text-2)">${p.email}</div>`:''}
+        ${p.tags&&p.tags.length?`<div style="margin-top:4px">${p.tags.map(tg=>`<span class="badge tag-blue" style="margin:1px">${tg}</span>`).join('')}</div>`:''}
+      </div>
+    </div>`).join('')}` : '';
+
+  const gmailSection = gmailLinks.length ? `
+    <div class="divider"></div>
+    <div style="font-size:12px;font-weight:600;color:var(--text-2);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:9px">Gmail threads (${gmailLinks.length})</div>
+    ${gmailLinks.map(l=>`<div style="border:1px solid rgba(185,28,28,0.2);border-radius:var(--r);padding:11px;margin-bottom:8px;background:#FEF2F2">
+      <div style="display:flex;align-items:center;gap:9px;margin-bottom:6px">
+        <div class="att-icon att-gmail-icon">G</div>
+        <div style="flex:1">
+          <div style="font-size:13px;font-weight:500;color:var(--text)">${l.subject||l.label}</div>
+          <div style="font-size:12px;color:var(--text-2)">From: ${l.from||'—'}</div>
+        </div>
+      </div>
+      ${l.preview?`<div style="font-size:13px;color:var(--text-2);font-style:italic;border-left:2px solid rgba(185,28,28,0.3);padding-left:8px;margin-bottom:8px">"${l.preview}"</div>`:''}
+      <a href="${l.url}" target="_blank" class="btn btn-gmail btn-sm">Open in Gmail ↗</a>
+    </div>`).join('')}` : '';
+
+  const linksSection = otherLinks.length ? `
+    <div class="divider"></div>
+    <div style="font-size:12px;font-weight:600;color:var(--text-2);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:9px">Links &amp; files</div>
+    ${otherLinks.map(l=>{
+      const [ic,cls,bc,tc] = l.type==='link'
+        ? ['↗','att-link-icon','#EFF6FF','#1D4ED8']
+        : ['F','att-file-icon','#F0FDF4','#166534'];
+      return `<div style="display:flex;align-items:center;gap:9px;padding:8px 10px;border:1px solid var(--border);border-radius:var(--r);margin-bottom:6px">
+        <div class="att-icon ${cls}">${ic}</div>
+        <div style="flex:1;min-width:0">
+          <a href="${l.url}" target="_blank" style="font-size:13px;font-weight:500;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${l.label}</a>
+          <div style="font-size:11px;color:var(--text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${l.url}</div>
+        </div>
+        <span style="font-size:11px;padding:2px 8px;border-radius:10px;background:${bc};color:${tc};font-weight:600">${l.type}</span>
+      </div>`;
+    }).join('')}` : '';
+
+  const html = `<div class="modal-backdrop" id="mBg" onclick="bgC(event,'mBg',closeOv)">
+  <div class="modal">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:14px">
+      <div>
+        <div style="font-size:16px;font-weight:600;color:var(--text);margin-bottom:4px">${t.name}</div>
+        ${urgH}
+      </div>
+      <button class="btn btn-sm" onclick="closeOv()">Close</button>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px">
+      <div class="stat-box"><div class="stat-lbl">Priority</div><span class="badge" style="background:${pb};color:${pt};margin-top:5px;display:inline-block">${t.prio}</span></div>
+      <div class="stat-box"><div class="stat-lbl">Status</div><div style="display:flex;align-items:center;gap:6px;margin-top:5px"><span class="dot" style="background:${color}"></span><span style="font-size:13px;font-weight:500;color:var(--text)">${t.status}</span></div></div>
+      <div class="stat-box"><div class="stat-lbl">Owner</div><div style="font-size:13px;font-weight:500;margin-top:3px;color:var(--text)">${t.owner||'Unassigned'}</div></div>
+      <div class="stat-box"><div class="stat-lbl">Deadline</div>
+        <div style="font-size:13px;font-weight:500;margin-top:3px;color:var(--text)">${fmtD(t.end)}</div>
+        ${du!==null?`<div style="font-size:11px;color:${du<0?'#B91C1C':du<=3?'#B45309':'var(--text-3)'};font-family:var(--mono)">${du<0?`Overdue ${Math.abs(du)}d`:du===0?'Today':du===1?'Tomorrow':`In ${du}d`}</div>`:''}
+      </div>
+    </div>
+    ${pct!==null&&w.showProgress?`<div style="margin-bottom:12px"><div style="font-size:12px;color:var(--text-2);margin-bottom:4px">Time elapsed</div><div class="prog-bar"><div class="prog-fill" style="width:${pct}%;background:${color}"></div></div><div style="font-size:11px;color:var(--text-3);font-family:var(--mono)">${pct}%</div></div>`:''}
+    ${tagPills?`<div style="margin-bottom:10px;display:flex;flex-wrap:wrap;gap:4px">${tagPills}</div>`:''}
+    ${t.notes?`<div style="margin-bottom:10px;background:var(--bg);border-radius:var(--r);padding:10px;font-size:13px;color:var(--text);border:1px solid var(--border)">${escH(t.notes)}</div>`:''}
+    ${partSection}${gmailSection}${linksSection}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--border);margin-top:10px">
+      <button class="btn btn-primary btn-sm" onclick="openEdit('${id}')">Edit task</button>
+      <button class="btn btn-sm" onclick="cycleS('${id}')">Next status</button>
+      ${t.end?`<button class="btn btn-sm" onclick="calEx('${id}')">+ Calendar</button>`:''}
+      <button class="btn btn-danger btn-sm" onclick="delTask('${id}')">Delete</button>
+    </div>
+  </div></div>`;
+  document.getElementById('overlay').innerHTML = html;
+}
+
+/* ── Task actions ────────────────────────────────────────── */
+function cycleS(id) {
+  const w=ws(); const t=tasks().find(x=>x.id===id);
+  const i=w.statuses.indexOf(t.status);
+  t.status=w.statuses[(i+1)%w.statuses.length];
+  save(); closeOv(); render(); toast('Status: '+t.status);
+}
+function delTask(id) {
+  if (!confirm('Delete this task?')) return;
+  ws().tasks = ws().tasks.filter(x=>x.id!==id);
+  save(); closeOv(); render(); toast('Task deleted');
+}
+function calEx(id) {
+  const t=tasks().find(x=>x.id===id); if(!t||!t.end) return;
+  const d=new Date(t.end); const p=n=>String(n).padStart(2,'0');
+  const dt=`${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}`;
+  window.open(`https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(t.name+' deadline')}&dates=${dt}/${dt}&details=${encodeURIComponent(t.notes||'')}`, '_blank');
+  toast('Opening Google Calendar…');
+}
+
+/* ── Modal backdrop helper ───────────────────────────────── */
+function bgC(e,id,fn) { if (e.target.id===id) fn(); }
+
+/* ── Escape HTML ─────────────────────────────────────────── */
+function escH(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+/* ══════════════════════════════════════════════════════════
+   SETTINGS PANE
+   ══════════════════════════════════════════════════════════ */
+
+function showPane(p) {
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('on'));
+  const mc=document.getElementById('mainC'); if(mc){ mc.style.display='none'; mc.innerHTML=''; }
+  const tl=document.getElementById('tlbar'); if(tl) tl.style.display='none';
+  if (p==='settings') renderSettings();
+  else if (p==='ws')  renderWs();
+  else if (p==='pricing') renderPricing();
+}
+
+function renderSettings() {
+  const w = ws();
+  const accentSwatches = ACCENTS.map(a =>
+    `<div style="width:28px;height:28px;border-radius:50%;background:${a.a};cursor:pointer;border:${(!w.customAccent&&(w.accent.n===a.n||w.accent.n===a.n))?'3px solid var(--text)':'2px solid transparent'};transition:transform .15s" title="${a.n}" onclick="setAcc('${a.n}')" onmouseover="this.style.transform='scale(1.15)'" onmouseout="this.style.transform='scale(1)'"></div>`
+  ).join('');
+
+  const mainContent = document.getElementById('mainC');
+  mainContent.style.display='';
+  mainContent.style.overflow='auto';
+  mainContent.innerHTML=`
+  <div style="max-width:600px">
+    <div class="settings-card">
+      <h3>Workspace identity</h3>
+      <div class="fg"><label class="fl">Workspace name</label><input id="wsN" value="${escH(w.name)}"></div>
+      <div class="fg"><label class="fl">App / brand name (shown in topbar &amp; browser title)</label><input id="wsBN" value="${escH(w.brandName||w.name)}"></div>
+      <button class="btn btn-primary btn-sm" onclick="saveWsN()">Save</button>
+    </div>
+
+    <div class="settings-card">
+      <h3>Theme color</h3>
+      <div style="font-size:13px;color:var(--text-2);margin-bottom:10px">Choose a preset or pick a custom accent color.</div>
+      <div style="display:flex;gap:9px;flex-wrap:wrap;margin-bottom:12px">${accentSwatches}</div>
+      <div style="display:flex;align-items:center;gap:10px">
+        <label style="font-size:13px;color:var(--text-2)">Custom color:</label>
+        <input type="color" id="cCol" value="${(w.customAccent||w.accent).a||(w.customAccent||w.accent).acc||'#2563EB'}" oninput="prevAcc(this.value)" style="width:38px;height:32px;border-radius:var(--r);border:1px solid var(--border);cursor:pointer;padding:2px">
+        <button class="btn btn-sm" onclick="applyCust()">Apply</button>
+        ${w.customAccent?`<button class="btn btn-sm" onclick="resetAcc()">Reset to preset</button>`:''}
+      </div>
+    </div>
+
+    <div class="settings-card">
+      <h3>Statuses</h3>
+      <div id="stList">${w.statuses.map((s,i)=>`<div class="status-item"><span class="dot" style="background:${STC[i%STC.length]}"></span><input value="${escH(s)}" onchange="updSt(${i},this.value)"><button class="btn btn-danger btn-xs" onclick="remSt(${i})">×</button></div>`).join('')}</div>
+      <div style="display:flex;gap:7px;margin-top:8px">
+        <input id="nSt" placeholder="New status name" style="flex:1">
+        <button class="btn btn-sm" onclick="addSt()">+ Add</button>
+      </div>
+    </div>
+
+    <div class="settings-card">
+      <h3>Priorities</h3>
+      <div>${w.priorities.map((p,i)=>`<div class="status-item"><span class="badge" style="background:${PRC[i%PRC.length][0]};color:${PRC[i%PRC.length][1]};width:14px;height:14px;border-radius:3px;padding:0;display:inline-block"></span><input value="${escH(p)}" onchange="updPr(${i},this.value)"><button class="btn btn-danger btn-xs" onclick="remPr(${i})">×</button></div>`).join('')}</div>
+      <div style="display:flex;gap:7px;margin-top:8px">
+        <input id="nPr" placeholder="New priority name" style="flex:1">
+        <button class="btn btn-sm" onclick="addPr()">+ Add</button>
+      </div>
+    </div>
+
+    <div class="settings-card">
+      <h3>Groups / categories</h3>
+      <div>${(w.groups||['General']).map((g,i)=>`<div class="status-item"><input value="${escH(g)}" onchange="updGr(${i},this.value)"><button class="btn btn-danger btn-xs" onclick="remGr(${i})">×</button></div>`).join('')}</div>
+      <div style="display:flex;gap:7px;margin-top:8px">
+        <input id="nGr" placeholder="New group name" style="flex:1">
+        <button class="btn btn-sm" onclick="addGr()">+ Add</button>
+      </div>
+    </div>
+
+    <div class="settings-card">
+      <h3>Team members</h3>
+      <div>${w.members.map(m=>`<div class="member-row">
+        <div class="member-ava">${m.name.substring(0,2).toUpperCase()}</div>
+        <div style="flex:1">
+          <div style="font-size:13px;font-weight:500;color:var(--text)">${escH(m.name)}</div>
+          <div style="font-size:12px;color:var(--text-2)">${escH(m.email)}</div>
+        </div>
+        <span class="badge tag-blue">${m.role}</span>
+        ${w.members.length>1?`<button class="btn btn-danger btn-xs" onclick="remMem('${m.id}')">×</button>`:''}
+      </div>`).join('')}</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 80px;gap:8px;margin-top:10px">
+        <input id="nmN" placeholder="Name">
+        <input id="nmE" placeholder="Email" type="email">
+        <button class="btn btn-sm" onclick="addMem()">+ Add</button>
+      </div>
+    </div>
+
+    <div class="settings-card">
+      <h3>Display options</h3>
+      <div style="display:flex;align-items:center;gap:10px">
+        <div class="toggle-wrap" style="background:${w.showProgress?'var(--acc)':'#CBD5E1'}" onclick="togProg()">
+          <div class="toggle-knob" style="left:${w.showProgress?'18px':'2px'}"></div>
+        </div>
+        <span style="font-size:13px;color:var(--text)">Show time-progress bar on task cards</span>
+      </div>
+    </div>
+
+    <div class="settings-card" style="border:1px solid rgba(185,28,28,0.2)">
+      <h3 style="color:#B91C1C">Data</h3>
+      <div style="display:flex;gap:9px;flex-wrap:wrap">
+        <button class="btn btn-sm" onclick="exportData()">Export all data (JSON)</button>
+        <button class="btn btn-danger btn-sm" onclick="clearData()">Clear all tasks</button>
+      </div>
+    </div>
+
+    <button class="btn btn-sm" onclick="goTab('board',null);render()">← Back to board</button>
+  </div>`;
+}
+
+/* ── Settings actions ────────────────────────────────────── */
+function saveWsN() {
+  const w=ws();
+  w.name = document.getElementById('wsN').value.trim()||w.name;
+  w.brandName = document.getElementById('wsBN').value.trim()||w.name;
+  save(); applyTheme(); toast('Workspace saved');
+}
+function setAcc(n) { const w=ws(); w.accent=ACCENTS.find(a=>a.n===n); w.customAccent=null; save(); applyTheme(); renderSettings(); toast('Theme: '+n); }
+function prevAcc(h) { document.documentElement.style.setProperty('--acc',h); document.documentElement.style.setProperty('--acc-l',h+'22'); }
+function applyCust() { const h=document.getElementById('cCol').value; const w=ws(); w.customAccent={a:h,l:h+'22',t:h,d:h}; save(); applyTheme(); toast('Custom color applied'); }
+function resetAcc() { ws().customAccent=null; save(); applyTheme(); renderSettings(); }
+function updSt(i,v) { ws().statuses[i]=v; save(); }
+function remSt(i) { const w=ws(); if(w.statuses.length<=2){toast('Need at least 2 statuses');return;} w.statuses.splice(i,1); save(); renderSettings(); }
+function addSt() { const v=document.getElementById('nSt').value.trim(); if(!v)return; ws().statuses.push(v); save(); renderSettings(); }
+function updPr(i,v) { ws().priorities[i]=v; save(); }
+function remPr(i) { const w=ws(); if(w.priorities.length<=1){toast('Need at least 1');return;} w.priorities.splice(i,1); save(); renderSettings(); }
+function addPr() { const v=document.getElementById('nPr').value.trim(); if(!v)return; ws().priorities.push(v); save(); renderSettings(); }
+function updGr(i,v) { if(!ws().groups)ws().groups=['General']; ws().groups[i]=v; save(); }
+function remGr(i) { const w=ws(); if((w.groups||[]).length<=1){toast('Need at least 1 group');return;} w.groups.splice(i,1); save(); renderSettings(); }
+function addGr() { const v=document.getElementById('nGr').value.trim(); if(!v)return; if(!ws().groups)ws().groups=[]; ws().groups.push(v); save(); renderSettings(); }
+function remMem(id) { const w=ws(); w.members=w.members.filter(m=>m.id!==id); save(); renderSettings(); toast('Member removed'); }
+function addMem() {
+  const n=document.getElementById('nmN').value.trim(); const e=document.getElementById('nmE').value.trim();
+  if(!n){toast('Name required');return;}
+  ws().members.push({id:uid(),name:n,email:e,role:'Member'});
+  save(); renderSettings(); toast('Member added');
+}
+function togProg() { ws().showProgress=!ws().showProgress; save(); renderSettings(); }
+function exportData() {
+  const blob=new Blob([JSON.stringify(ST,null,2)],{type:'application/json'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='flowtrack-export.json'; a.click();
+  toast('Data exported');
+}
+function clearData() {
+  if(!confirm('Delete ALL tasks in this workspace? This cannot be undone.')) return;
+  ws().tasks=[]; save(); goTab('board',null); render(); toast('All tasks cleared');
+}
+
+/* ══════════════════════════════════════════════════════════
+   WORKSPACE SWITCHER
+   ══════════════════════════════════════════════════════════ */
+
+function renderWs() {
+  const mc=document.getElementById('mainC'); mc.style.display=''; mc.style.overflow='auto';
+  mc.innerHTML=`<div style="max-width:520px">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+      <span style="font-size:14px;font-weight:600;color:var(--text)">Workspaces</span>
+      <button class="btn btn-primary btn-sm" onclick="newWs()">+ New workspace</button>
+    </div>
+    ${ST.workspaces.map(ww=>`<div class="ws-item${ww.id===ST.activeId?' active':''}" onclick="switchWs('${ww.id}')">
+      <div class="ws-ava">${ww.name.substring(0,2).toUpperCase()}</div>
+      <div style="flex:1">
+        <div style="font-size:13px;font-weight:500;color:var(--text)">${escH(ww.name)}</div>
+        <div style="font-size:12px;color:var(--text-2)">${ww.tasks.length} tasks · ${ww.members.length} members</div>
+      </div>
+      <span class="badge ${ww.plan==='pro'?'tag-blue':''}">${ww.plan||'free'}</span>
+      ${ST.workspaces.length>1?`<button class="btn btn-danger btn-xs" onclick="delWs(event,'${ww.id}')">×</button>`:''}
+    </div>`).join('')}
+    <button class="btn btn-sm" style="margin-top:8px" onclick="goTab('board',null);render()">← Back</button>
+  </div>`;
+}
+function newWs() { const n=prompt('New workspace name:'); if(!n)return; const ww=mkWs(n); ST.workspaces.push(ww); ST.activeId=ww.id; save(); applyTheme(); goTab('board',null); render(); toast('Workspace: '+n); }
+function switchWs(id) { ST.activeId=id; save(); applyTheme(); goTab('board',null); render(); toast('Switched to: '+ws().name); }
+function delWs(e,id) { e.stopPropagation(); if(!confirm('Delete this workspace?'))return; ST.workspaces=ST.workspaces.filter(w=>w.id!==id); if(ST.activeId===id) ST.activeId=ST.workspaces[0].id; save(); renderWs(); toast('Deleted'); }
+
+/* ══════════════════════════════════════════════════════════
+   PRICING PAGE
+   ══════════════════════════════════════════════════════════ */
+
+function renderPricing() {
+  const mc=document.getElementById('mainC'); mc.style.display=''; mc.style.overflow='auto';
+  mc.innerHTML=`<div style="max-width:680px">
+    <div style="text-align:center;margin-bottom:24px">
+      <div style="font-size:22px;font-weight:700;color:var(--text);margin-bottom:6px">Simple, honest pricing</div>
+      <div style="font-size:14px;color:var(--text-2)">One-time purchase. Lifetime license. No subscriptions. Ever.</div>
+    </div>
+    <div class="plan-cards" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:20px">
+      <div class="plan-card">
+        <div class="plan-name">Starter</div>
+        <div class="plan-price">Free</div>
+        <div class="plan-period">forever, no card needed</div>
+        <div class="divider"></div>
+        ${['1 workspace','Up to 3 members','50 tasks','Board, Kanban & Calendar','Basic statuses & priorities'].map(f=>`<div class="plan-feat">${f}</div>`).join('')}
+        <button class="btn" style="width:100%;justify-content:center;margin-top:14px" onclick="toast('You are on the free plan')">Current plan</button>
+      </div>
+      <div class="plan-card featured">
+        <div style="font-size:11px;font-weight:600;background:var(--acc);color:#fff;text-align:center;padding:4px;border-radius:6px;margin-bottom:8px;letter-spacing:0.05em;text-transform:uppercase">Most popular</div>
+        <div class="plan-name">Pro</div>
+        <div class="plan-price">${PRO_PRICE}</div>
+        <div class="plan-period">one-time · lifetime license</div>
+        <div class="divider"></div>
+        ${['Unlimited workspaces','Unlimited members','Unlimited tasks','Custom colors & branding','Gmail thread linking','Participant tag system','Google Calendar sync','Custom statuses, priorities & fields','Progress tracking','Data export (JSON)'].map(f=>`<div class="plan-feat">${f}</div>`).join('')}
+        <button class="btn btn-primary" style="width:100%;justify-content:center;margin-top:14px" onclick="handleBuyPro()">Buy Pro</button>
+      </div>
+      <div class="plan-card">
+        <div class="plan-name">Team / White-label</div>
+        <div class="plan-price">${TEAM_PRICE}</div>
+        <div class="plan-period">one-time · per team</div>
+        <div class="divider"></div>
+        ${['Everything in Pro','White-label branding','Custom domain','Priority email support','API access (webhook)','Onboarding call included','Source code license'].map(f=>`<div class="plan-feat">${f}</div>`).join('')}
+        <button class="btn" style="width:100%;justify-content:center;margin-top:14px" onclick="toast('Email: ${SUPPORT_EMAIL}')">Contact us</button>
+      </div>
+    </div>
+    <div style="background:var(--bg);border:1px solid var(--border);border-radius:var(--rl);padding:14px;text-align:center;font-size:13px;color:var(--text-2)">
+      Payments via Razorpay (India) or Stripe (global) · Instant license key delivery · 7-day money-back guarantee
+    </div>
+    <button class="btn btn-sm" style="margin-top:14px" onclick="goTab('board',null);render()">← Back</button>
+  </div>`;
+}
+
+function handleBuyPro() {
+  if (RAZORPAY_KEY && !RAZORPAY_KEY.includes('REPLACE')) {
+    /* Real Razorpay integration */
+    const opts = {
+      key: RAZORPAY_KEY,
+      amount: 199900, // paise
+      currency: 'INR',
+      name: APP_NAME,
+      description: 'Pro — Lifetime License',
+      handler: function(res) {
+        ws().plan='pro'; save();
+        toast('Payment successful! Welcome to Pro.');
+      },
+      theme: { color: getComputedStyle(document.documentElement).getPropertyValue('--acc').trim() }
+    };
+    new Razorpay(opts).open();
+  } else {
+    toast('Add your Razorpay key in RAZORPAY_KEY at top of file');
+  }
+}
+
+/* ══════════════════════════════════════════════════════════
+   FIREBASE AUTH (optional)
+   ══════════════════════════════════════════════════════════ */
+
+function signInGoogle() {
+  if (!window.firebase) { toast('Firebase not configured — using local mode'); continueLocal(); return; }
+  const provider = new firebase.auth.GoogleAuthProvider();
+  firebase.auth().signInWithPopup(provider).then(result => {
+    ST.user = {name:result.user.displayName, email:result.user.email, uid:result.user.uid};
+    save(); continueLocal(); toast('Welcome, ' + result.user.displayName);
+  }).catch(e => { toast('Sign-in failed: '+e.message); });
+}
+function continueLocal() {
+  document.getElementById('auth-screen').style.display='none';
+}
+
+/* ══════════════════════════════════════════════════════════
+   TOAST
+   ══════════════════════════════════════════════════════════ */
+
+function toast(msg) {
+  const el = document.createElement('div');
+  el.className = 'toast'; el.textContent = msg;
+  document.getElementById('toast-container').appendChild(el);
+  setTimeout(() => el.remove(), 2800);
+}
+
+/* ══════════════════════════════════════════════════════════
+   INIT
+   ══════════════════════════════════════════════════════════ */
+
+(function init() {
+  /* Check if Firebase is configured */
+  if (FIREBASE_CONFIG && window.firebase) {
+    firebase.initializeApp(FIREBASE_CONFIG);
+    document.getElementById('auth-screen').style.display = 'flex';
+    document.getElementById('authLogo').textContent = APP_NAME;
+    firebase.auth().onAuthStateChanged(user => {
+      if (user) { continueLocal(); }
+    });
+  }
+  applyTheme();
+  ST.curTab = 'board';
+  render();
+})();
+</script>
+
+<!-- Optional: Load Firebase SDK (comment out if not using) -->
+<!--
+<script src="https://www.gstatic.com/firebasejs/9.x.x/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.x.x/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.x.x/firebase-firestore-compat.js"></script>
+-->
+
+<!-- Optional: Load Razorpay SDK (uncomment when you have a key) -->
+<!--
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+-->
+
+</body>
+</html>
